@@ -1,0 +1,27 @@
+# ---- 大体积二进制：不入库（exe 作为 GitHub Release 附件发布）----
+AIDD_CADD_Workbench.exe
+*.exe
+*.zip
+release_assets/
+
+# ---- 源码目录中不随仓库分发的运行 / 构建资源 ----
+desktop_app/_vendor/
+desktop_app/data/work/
+desktop_app/data/models/
+desktop_app/data/PDB/
+desktop_app/data/flame/
+desktop_app/dist/
+desktop_app/build/
+desktop_app/config.json
+desktop_app/cell_cutter_data/
+
+# ---- Python / 工具缓存 ----
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# ---- 日志与系统文件 ----
+*.log
+Thumbs.db
+.DS_Store

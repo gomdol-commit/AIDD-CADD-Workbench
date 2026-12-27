@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>3D Molecule Viewer</title>
+<style>
+  html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#000; }
+  #viewer { width:100%; height:100%; }
+</style>
+<script src="3Dmol-min.js"></script>
+</head>
+<body>
+<div id="viewer"></div>
+<script>
+// 3Dmol interactive viewer. Python calls these functions through runJavaScript.
+var viewer = $3Dmol.createViewer("viewer", {backgroundColor: "black", antialias: true});
+var currentModel = null;
+
+// ---- palette: overridable from Python ----
+var PAL = {
+  cartoon: 0x00c7d1,
+  ligand:  0xffff00,
+  residue: 0x33e640,
+  wire:    0x8cbfff,
+  dash:    0xffffff,
+  box:     0x00ff44
+};
+
+function hex(c){ return '#' + ('000000' + c.toString(16)).slice(-6); }
+
+// ---- state -----------------------------------------------------------------
+// Three independent camera slots:
+//   camWire      -> overview_wire only
+//   camCartoon   -> overview_cartoon only
+//   camInteraction -> interaction + interaction_clean (shared)
+// Every camera slot stores the raw 3Dmol 8-float view. A 3Dmol "show" is
+// triggered by programmatic operations too (removeAllSurfaces / removeAllLabels
+// / addLabel / addCylinder ...). STATE.restoring suppresses the view-change
+// callback during those operations so the old view cannot overwrite the target
+// slot while switching tabs.
+var CAMERA_Z = 150;
+var STATE = {
+  contacts: [], box: null, recModel: null, ligModel: null,
+  recAtoms: [], ligAtoms: [],
+  camWire: null, camCartoon: null, camInteraction: null,
+  currentView: null, restoring: false, showLabels: true,
+  fov: 20
+};
+
+function isOverview(view){ return view === "overview_wire" || view === "overview_cartoon"; }
+function isInteraction(view){ return view === "interaction" || view === "interaction_clean"; }
+
+function camKeyFor(view){
+  if (view === "overview_wire") return "camWire";
+  if (view === "overview_cartoon") return "camCartoon";
+  return "camInteraction";
+}
+
+function viewportAspect(){
+  try {
+    var el = document.getElementById("viewer");
+    if (el && el.clientWidth > 0 && el.clientHeight > 0) {
+      return el.clientWidth / el.clientHeight;
+    }
+  } catch (e) {}
+  try {
+    if (viewer.WIDTH > 0 && viewer.HEIGHT > 0) return viewer.WIDTH / viewer.HEIGHT;
+    if (typeof viewer.getWidth === "function" && typeof viewer.getHeight === "function") {
+      var w = viewer.getWidth(), h = viewer.getHeight();
+      if (w > 0 && h > 0) return w / h;
+    }
+  } catch (e) {}
+  return 4 / 3;
+}
+
+function copyView(v){
+  return Array.prototype.slice.call(v || viewer.getView());
+}
+
+function readCamera(){
+  return {view: copyView(viewer.getView())};
+}
+
+function storeActiveCamera(){
+  if (!STATE.currentView || STATE.restoring) return;
+  STATE[camKeyFor(STATE.currentView)] = readCamera();
+}
+
+function onViewChanged(viewNow){
+  if (STATE.restoring || !STATE.currentView) return;
+  var v = viewNow ? copyView(viewNow) : readCamera().view;
+  STATE[camKeyFor(STATE.currentView)] = {view: v};
+}
+
+// ---- camera fitting ---------------------------------------------------------
+// 3Dmol's horizontal half-angle is fov (20 deg): right = d*tan(fov),
+// top = right/aspect (aspect = width/height). Fit a bounding sphere with
+// max(aspect, 4/3) so the same camera also fits the 1600x1200 HD frame.
+function boundsOf(atoms){
+  if (!atoms || !atoms.length) return null;
+  var lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+  for (var i = 0; i < atoms.length; i++) {
+    var a = atoms[i];
+    if (!a || a.x == null || a.y == null || a.z == null) continue;
+    var p = [a.x, a.y, a.z];
+    for (var k = 0; k < 3; k++) {
+      if (p[k] < lo[k]) lo[k] = p[k];
+      if (p[k] > hi[k]) hi[k] = p[k];
+    }
+  }
+  if (lo[0] > hi[0]) return null;
+  var c = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
+  var r2 = 0;
+  for (var j = 0; j < atoms.length; j++) {
+    var b = atoms[j];
+    if (!b || b.x == null || b.y == null || b.z == null) continue;
+    var dx = b.x - c[0], dy = b.y - c[1], dz = b.z - c[2];
+    var d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 > r2) r2 = d2;
+  }
+  return {center: c, radius: Math.sqrt(r2)};
+}
+
+function residueAtomsForContacts(){
+  var out = [];
+  var rec = STATE.recAtoms || [];
+  var contacts = STATE.contacts || [];
+  var seen = {};
+  for (var i = 0; i < contacts.length; i++) {
+    var c = contacts[i] || {};
+    var raw = String(c.residue || "");
+    var m = /(\d+)/.exec(raw);
+    if (!m) continue;
+    var resi = m[1];
+    var nm = /^([A-Za-z]+)/.exec(raw);
+    var resn = nm ? nm[1].toUpperCase() : "";
+    var chain = String(c.chain || "");
+    for (var j = 0; j < rec.length; j++) {
+      var a = rec[j];
+      if (!a) continue;
+      if (String(a.resi) !== resi) continue;
+      if (resn && String(a.resn || "").toUpperCase() !== resn) continue;
+      if (chain && String(a.chain || "") !== chain) continue;
+      var key = (a.index != null ? a.index : (a.serial + ":" + j));
+      if (seen[key]) continue;
+      seen[key] = true;
+      out.push(a);
+    }
+  }
+  return out;
+}
+
+function boundsForView(view){
+  if (isInteraction(view)) {
+    var focus = (STATE.ligAtoms || []).slice();
+    var resAtoms = residueAtomsForContacts();
+    for (var i = 0; i < resAtoms.length; i++) focus.push(resAtoms[i]);
+    return boundsOf(focus) || boundsOf(STATE.ligAtoms) || boundsOf(STATE.recAtoms);
+  }
+  var all = (STATE.recAtoms || []).concat(STATE.ligAtoms || []);
+  return boundsOf(all) || boundsOf(STATE.recAtoms) || boundsOf(STATE.ligAtoms);
+}
+
+function fitCameraFor(view){
+  var b = boundsForView(view);
+  if (!b) return {view: [0, 0, 0, CAMERA_Z, 0, 0, 0, 1]};
+  var aspect = viewportAspect();
+  var fitAspect = Math.max(aspect, 4 / 3);
+  var tanHalf = Math.tan(Math.PI / 180 * (STATE.fov || 20));
+  var margin = isInteraction(view) ? 1.25 : 1.10;
+  var radius = Math.max(b.radius + 0.9, 3.0);
+  var dist = Math.max(radius * fitAspect * margin / tanHalf, 8.0);
+  var c = b.center;
+  // 3Dmol hierarchy: rotationGroup(q, z) -> modelGroup(pos).
+  // Center target c: pos = -c ; zoom distance d: rotationGroup.z = 150 - d.
+  return {view: [-c[0], -c[1], -c[2], CAMERA_Z - dist, 0, 0, 0, 1]};
+}
+
+function applyCameraFor(view){
+  var key = camKeyFor(view);
+  if (!STATE[key]) STATE[key] = fitCameraFor(view);
+  viewer.setView(STATE[key].view);
+}
+
+// ---- view style -------------------------------------------------------------
+function residueSelection(){
+  var ids = [];
+  (STATE.contacts || []).forEach(function(c){
+    var mm = /(\d+)/.exec(String(c.residue || ""));
+    if (mm && ids.indexOf(mm[1]) < 0) ids.push(mm[1]);
+  });
+  return ids.length ? {resi: ids} : null;
+}
+
+function applyView(view){
+  var rec = STATE.recModel;
+  var lig = STATE.ligModel;
+  if (!rec) return;
+
+  // Capture the camera the user just positioned in the CURRENT view before
+  // any programmatic 3Dmol operation runs.
+  if (STATE.currentView && !STATE.restoring) storeActiveCamera();
+
+  STATE.restoring = true;
+  STATE.currentView = view;
+  STATE.showLabels = (view === "interaction");
+  viewer.removeAllSurfaces();
+  viewer.removeAllShapes();
+  viewer.removeAllLabels();
+
+  var residueSel = residueSelection();
+  if (view === "overview_wire") {
+    rec.setStyle({}, {stick: {color: hex(PAL.wire), radius: 0.12}});
+    if (STATE.box && STATE.box.center && STATE.box.size) drawBox(STATE.box);
+  } else if (view === "overview_cartoon") {
+    rec.setStyle({}, {cartoon: {color: hex(PAL.cartoon)}});
+  } else {
+    // interaction: cartoon + green contact residue sticks + dashed contacts
+    rec.setStyle({}, {cartoon: {color: hex(PAL.cartoon)}});
+    if (residueSel) {
+      rec.setStyle(residueSel, {stick: {color: hex(PAL.residue), radius: 0.32}});
+    }
+    (STATE.contacts || []).forEach(function(c){
+      if (!c.ligand_xyz || !c.protein_xyz) return;
+      var a = c.ligand_xyz, b = c.protein_xyz;
+      try {
+        viewer.addCylinder({
+          start: {x: a[0], y: a[1], z: a[2]},
+          end: {x: b[0], y: b[1], z: b[2]},
+          radius: 0.15, color: hex(PAL.dash), dashed: true,
+          dashLength: 0.4, gapLength: 0.25
+        });
+      } catch (e) {
+        viewer.addLine({
+          start: {x: a[0], y: a[1], z: a[2]},
+          end: {x: b[0], y: b[1], z: b[2]},
+          color: hex(PAL.dash), dashed: true, linewidth: 3
+        });
+      }
+      if (STATE.showLabels) {
+        var raw = String(c.residue || "POCKET");
+        var name = raw.replace(/^([A-Za-z]+)(\d+)$/, "$1-$2");
+        var txt = name + (c.distance != null ? " " + Number(c.distance).toFixed(2) + " Å" : "");
+        if (c.key === "geometric") txt += " (nearest)";
+        viewer.addLabel(txt, {
+          position: {x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, z: (a[2] + b[2]) / 2},
+          fontSize: 14, fontColor: hex(PAL.dash),
+          backgroundColor: 'black', backgroundOpacity: 0.6,
+          showBackground: true, inFront: true
+        });
+      }
+    });
+  }
+  if (lig) lig.setStyle({}, {stick: {color: hex(PAL.ligand), radius: 0.28}});
+  applyCameraFor(view);
+  STATE.restoring = false;
+  viewer.render();
+}
+
+// ---- load structures --------------------------------------------------------
+function loadStructures(receptorPdb, ligandPdbqt, contacts, view, palette, box){
+  if (palette) { for (var k in palette) if (k in PAL) PAL[k] = palette[k]; }
+  STATE.restoring = true;
+  STATE.currentView = null;
+  STATE.camWire = null;
+  STATE.camCartoon = null;
+  STATE.camInteraction = null;
+  STATE.contacts = contacts || [];
+  STATE.box = box || null;
+  STATE.recModel = null;
+  STATE.ligModel = null;
+  STATE.recAtoms = [];
+  STATE.ligAtoms = [];
+  viewer.clear();
+  STATE.recModel = viewer.addModel(receptorPdb, "pdb");
+  STATE.ligModel = viewer.addModel(ligandPdbqt, "pdbqt");
+  STATE.recAtoms = STATE.recModel.selectedAtoms({}) || [];
+  STATE.ligAtoms = STATE.ligModel.selectedAtoms({}) || [];
+  // Keep the whole scene inside clip planes in both overview and close-up.
+  if (typeof viewer.setSlab === "function") viewer.setSlab(-400, 400);
+  viewer.setViewChangeCallback(onViewChanged);
+  STATE.restoring = false;
+  applyView(view);
+  viewer.render();
+}
+
+function drawBox(box){
+  var c = box.center, s = box.size;
+  var x0 = c[0] - s[0] / 2, x1 = c[0] + s[0] / 2;
+  var y0 = c[1] - s[1] / 2, y1 = c[1] + s[1] / 2;
+  var z0 = c[2] - s[2] / 2, z1 = c[2] + s[2] / 2;
+  var corners = [
+    [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0],
+    [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]
+  ];
+  var edges = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+  edges.forEach(function(e){
+    viewer.addLine({
+      start: {x: corners[e[0]][0], y: corners[e[0]][1], z: corners[e[0]][2]},
+      end: {x: corners[e[1]][0], y: corners[e[1]][1], z: corners[e[1]][2]},
+      color: hex(PAL.box), linewidth: 2
+    });
+  });
+}
+
+// ---- camera API -------------------------------------------------------------
+function getCamera(){
+  return copyView(viewer.getView());
+}
+
+// Return all three saved cameras (raw 8-float view + current viewport aspect
+// + fov) so Python/PyMOL can render each HD figure at the chosen camera.
+function getAllCameras(){
+  storeActiveCamera();
+  var aspect = viewportAspect();
+  function pack(cam){
+    if (!cam || !cam.view) return null;
+    return {view: copyView(cam.view), aspect: aspect, fov: STATE.fov || 20};
+  }
+  return {
+    camWire: pack(STATE.camWire),
+    camCartoon: pack(STATE.camCartoon),
+    camInteraction: pack(STATE.camInteraction)
+  };
+}
+
+function setCamera(mat){
+  if (!mat || mat.length !== 8) return;
+  STATE.restoring = true;
+  viewer.setView(mat);
+  STATE.restoring = false;
+  storeActiveCamera();
+  viewer.render();
+}
+
+function resetView(){
+  if (!STATE.currentView) { viewer.render(); return; }
+  var key = camKeyFor(STATE.currentView);
+  STATE.restoring = true;
+  STATE[key] = fitCameraFor(STATE.currentView);
+  viewer.setView(STATE[key].view);
+  STATE.restoring = false;
+  viewer.render();
+}
+
+// 3Dmol zoom(f): perceived distance = (CAMERA_Z - z) / f.
+// f > 1 moves closer; f < 1 moves farther.
+function zoomIn(){ viewer.zoom(1.25); viewer.render(); }
+function zoomOut(){ viewer.zoom(0.8); viewer.render(); }
+
+// ---- screenshot (data URL PNG) --------------------------------------------
+function snapshot(){
+  var canvas = viewer.getCanvas();
+  return canvas.toDataURL("image/png");
+}
+
+// ---- render state flag (Python polls via runJavaScript) --------------------
+window.__aiddRendered = false;
+var _origLoad = loadStructures;
+loadStructures = function(){
+  window.__aiddRendered = false;
+  _origLoad.apply(null, arguments);
+  window.__aiddRendered = true;
+};
+</script>
+</body>
+</html>

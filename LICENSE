@@ -1,0 +1,10 @@
+Copyright (c) 2026 AIDD工作台 Authors. All rights reserved.
+
+本项目「AIDD工作台（AIDD/CADD 分子设计工作台）」为私有项目（Private Repository），
+源代码、文档与可执行程序仅供项目所有者及其授权人员使用。
+未经项目所有者书面许可，不得复制、修改、分发或用于任何商业用途。
+
+本仓库内打包的第三方组件（PySide6/Qt、RDKit、NumPy/SciPy/MKL、OpenBabel、PLIP、
+Meeko、AutoDock Vina、OpenMM、OpenFF、AmberTools、PyMOL、MolGPT 等）以及独立分发的
+运行环境包，均遵循各自的开源许可证；其中 PLIP 与 OpenBabel 为 GPL-2.0，RDKit 为 BSD，
+PySide6/Qt 为 LGPL-3.0，Vina 为 Apache-2.0。对外分发可执行程序时须遵守上述许可证义务。
