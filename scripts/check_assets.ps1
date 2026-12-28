@@ -1,4 +1,4 @@
-# Check AIDD_CADD_Workbench.exe (and optional payload env zips) against SHA256SUMS.txt
+# Check AIDD_CADD_Workbench.exe against SHA256SUMS.txt
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $sums = Join-Path $root "SHA256SUMS.txt"
@@ -8,7 +8,6 @@ if (-not (Test-Path -LiteralPath $sums -PathType Leaf)) {
 }
 $lines = Get-Content -LiteralPath $sums -Encoding UTF8 | Where-Object { $_ -match "^\s*[0-9a-fA-F]{64}\s+" }
 $ok = $true
-$absent = 0
 Write-Host "Repo root: $root"
 foreach ($ln in $lines) {
     if ($ln -match "^\s*([0-9a-fA-F]{64})\s+(.+?)\s*$") {
@@ -26,9 +25,6 @@ foreach ($ln in $lines) {
                 Write-Host ("           got      {0}" -f $got)
                 $ok = $false
             }
-        } elseif ($rel -like "payload/*") {
-            Write-Host ("[ABSENT]   {0}  (optional env zip; not published in this repo)" -f $rel)
-            $absent++
         } else {
             Write-Host ("[MISSING]  {0}" -f $rel)
             Write-Host "           Download AIDD_CADD_Workbench.exe from the GitHub Release page and put it in the repo root."
@@ -41,10 +37,5 @@ if ($ok) {
     Write-Host "Main exe check PASSED."
 } else {
     Write-Host "Check FAILED. Fix the files above and run again."
-}
-if ($absent -gt 0) {
-    Write-Host ("Note: {0} env zip(s) not present in payload\ - environments are NOT uploaded to GitHub." -f $absent)
-    Write-Host "      Full install needs the 3 env zips in payload\ (then run the one-click installer bat),"
-    Write-Host "      or existing env folders under %LOCALAPPDATA%\AIDD_CADD\envs\ (aidd_cadd / pymol_render / md_env)."
 }
 if ($ok) { exit 0 } else { exit 1 }

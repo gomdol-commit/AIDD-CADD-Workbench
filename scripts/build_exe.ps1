@@ -1,7 +1,7 @@
 <#
 Rebuild desktop_app\dist\AIDD_CADD_Workbench.exe (slim v0.12.0 build).
 
-Same recipe as the round-39 build: temporarily hide the conda env's
+Build recipe: temporarily hide the conda env's
 PySide6/shiboken6 packages and Qt DLLs, point qt6.conf at desktop_app\_vendor,
 run PyInstaller with PYTHONPATH=_vendor, then restore everything.
 

@@ -134,7 +134,7 @@ Output: `desktop_app\dist\AIDD_CADD_Workbench.exe`; verify with `--selftest` (se
 
 The slim build keeps every feature and passes all 80 selftest checks. What was removed:
 
-1. **MKL variants numpy never loads on x64 Windows** — conda NumPy pulls 24 MKL DLLs (~147 MB compressed); only `mkl_rt / mkl_core / mkl_intel_thread / mkl_avx2 / mkl_def` plus `libcblas / liblapack / libblas / libiomp5md` are kept (verified in the environment with only that subset: `det / svd / eig / fft / matmul` all pass).
+1. **MKL variants numpy never loads on x64 Windows** — conda NumPy pulls MKL DLLs (~147 MB compressed); 18 unused MKL kernels/tools are dropped, keeping only `mkl_rt / mkl_core / mkl_intel_thread / mkl_avx2 / mkl_def` plus `libcblas / liblapack / libblas / libiomp5md` (verified in the environment with only that subset: `det / svd / eig / fft / matmul` all pass).
 2. **Unused Qt / WebEngine translations** — only `zh_CN / zh_TW` `.qm` files and the `zh-CN / zh-TW / en-US` locale paks are kept.
 3. **WebEngine DevTools resources** — `qtwebengine_devtools_resources.pak` (9.3 MB compressed) is not used by the UI.
 

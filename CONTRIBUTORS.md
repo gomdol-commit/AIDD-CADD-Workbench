@@ -10,7 +10,7 @@
   - Batch docking (single protein × many ligands, single ligand × many proteins) and summary reports
   - OpenMM molecular dynamics page (OpenFF Sage + AMBER ff14SB + TIP3P, trajectory analysis, Excel report)
   - Drug-likeness descriptor panel, complex/pose/contact export, table tools, friendly error dialogs, config memory
-  - PyInstaller packaging: round-39 vendor recipe, conservative slim build (MKL / WebEngine resources)
+  - PyInstaller packaging: vendor Qt recipe and conservative slim build (MKL / WebEngine resources)
   - GitHub repository layout, private Release, README and documentation
 
 ## Also referenced
