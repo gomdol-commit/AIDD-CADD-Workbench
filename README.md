@@ -50,7 +50,7 @@ AIDD-CADD-Workbench/
 ├── LICENSE                    copyright + third-party licences
 ├── CONTRIBUTORS.md            contributors list
 ├── .gitignore                 ignores exe / env zips / _vendor / build caches
-├── SHA256SUMS.txt             exe checksum (old env-zip checksums kept for reference)
+├── SHA256SUMS.txt             exe checksum (env-zip checksums archived as comments)
 ├── 一键安装.bat               one-click installer entry (needs payload\*.zip env zips)
 ├── 启动_兼容模式.bat          software-OpenGL compatibility launcher
 ├── 校验附件.bat               checks the exe (and optional env zips) against SHA256SUMS.txt
@@ -111,7 +111,7 @@ What each environment is for:
 
 ### Verify the download
 
-- Double-click `校验附件.bat` (compares the exe against `SHA256SUMS.txt`; the three env zips are optional and reported as absent by design), or
+- Double-click `校验附件.bat` (compares the exe against `SHA256SUMS.txt`; the env-zip checksums are archived as comments and not checked), or
 - Run `AIDD_CADD_Workbench.exe --selftest` → report in `%APPDATA%\AIDD_CADD_Workbench\selftest.txt`, expected **80 `[PASS]`, 0 `[FAIL]`, last line `EXE SELFTEST OK`**.
 
 ### Build from source

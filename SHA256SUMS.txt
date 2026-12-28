@@ -1,4 +1,5 @@
 f241fc3b99bd47a8eecc1a15bbd6e638b35f9af690242c7166971359bd28ebb4  AIDD_CADD_Workbench.exe
-3783b4b1e1c4060c1d22ca9ad13ef33a2e858c98c60ef161fd63ccbf7cce2810  payload/aidd_cadd_env.zip
-ba99661fcf9a468f3d81fd0d5c637c3727c4bc3f253d798af6c683bba70ad7ca  payload/pymol_render_env.zip
-1af9378f84854ef86c378b859fc7eb4820bc3b70fb903da12bfbc75605b23d9c  payload/md_env.zip
+# Historical checksums for the full portable package (env zips are NOT published in this repo or Release):
+# 3783b4b1e1c4060c1d22ca9ad13ef33a2e858c98c60ef161fd63ccbf7cce2810  payload/aidd_cadd_env.zip
+# ba99661fcf9a468f3d81fd0d5c637c3727c4bc3f253d798af6c683bba70ad7ca  payload/pymol_render_env.zip
+# 1af9378f84854ef86c378b859fc7eb4820bc3b70fb903da12bfbc75605b23d9c  payload/md_env.zip
