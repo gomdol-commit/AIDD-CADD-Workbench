@@ -1,6 +1,6 @@
 # AIDD工作台 (AIDD/CADD Workbench)
 
-**Windows desktop workbench for AI-driven drug design & computer-aided drug discovery.**
+**Windows desktop workbench for AI drug design: generate molecules, dock with AutoDock Vina, and run OpenMM molecular dynamics.**
 
 AIDD工作台 is a single-file PySide6 desktop application that covers the core CADD loop in one place: generate drug-like molecules from a MolGPT checkpoint, dock them into a protein (single or batch, AutoDock Vina + PLIP), inspect the poses in an interactive 3D viewer with PyMOL-rendered figures, and run all-atom molecular dynamics (OpenMM, OpenFF Sage + AMBER ff14SB + TIP3P) — with a shared drug-likeness panel (MW, cLogP, TPSA, HBD/HBA, rotatable bonds, aromatic rings, QED, Lipinski violations, formula), sortable/exportable result tables, one-click complex export and a dark-navy / light dual skin.
 
@@ -48,7 +48,8 @@ AIDD-CADD-Workbench/
 ├── 打包说明.md                build / slim rules / verification notes
 ├── 推送与发布.md              git push & GitHub Release procedure
 ├── LICENSE                    copyright + third-party licences
-├── CONTRIBUTORS.md
+├── CONTRIBUTORS.md            contributors list
+├── .gitignore                 ignores exe / env zips / _vendor / build caches
 ├── SHA256SUMS.txt             exe checksum (old env-zip checksums kept for reference)
 ├── 一键安装.bat               one-click installer entry (needs payload\*.zip env zips)
 ├── 启动_兼容模式.bat          software-OpenGL compatibility launcher
