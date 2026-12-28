@@ -1,153 +1,169 @@
-# AIDD工作台（AIDD/CADD 分子设计工作台）
+# AIDD工作台 (AIDD/CADD Workbench)
 
-> Windows 桌面端 AIDD / CADD 分子设计工作台（PySide6 单文件 exe）。
-> **私密仓库（Private）**：仅供项目所有者及授权人员使用。
+**Windows desktop workbench for AI-driven drug design & computer-aided drug discovery.**
 
-- 当前版本：**v0.12.0**（2026-12-27 GitHub 发布瘦身版）
-- 主程序：`AIDD_CADD_Workbench.exe`（267.5 MB，SHA-256 `f241fc3b99bd47a8eecc1a15bbd6e638b35f9af690242c7166971359bd28ebb4`）
-- 自检：**80 项全部 PASS**（`AIDD_CADD_Workbench.exe --selftest`）
-- 仓库本体仅含源码 / 文档 / 脚本（约 1.2 MB）；exe 通过 **GitHub Release** 附件分发；运行环境包（约 2.7 GB）**不上传**。
+AIDD工作台 is a single-file PySide6 desktop application that covers the core CADD loop in one place: generate drug-like molecules from a MolGPT checkpoint, dock them into a protein (single or batch, AutoDock Vina + PLIP), inspect the poses in an interactive 3D viewer with PyMOL-rendered figures, and run all-atom molecular dynamics (OpenMM, OpenFF Sage + AMBER ff14SB + TIP3P) — with a shared drug-likeness panel (MW, cLogP, TPSA, HBD/HBA, rotatable bonds, aromatic rings, QED, Lipinski violations, formula), sortable/exportable result tables, one-click complex export and a dark-navy / light dual skin.
 
----
+> The desktop UI is in Chinese; README, code comments and screenshot captions are in English. The full Chinese manual is in [`使用说明.md`](使用说明.md). This is a private repository — the runtime environments (~2.7 GB) are not published here; only the slimmed exe is attached to the GitHub Release.
 
-## 一、功能概览（4 个页面）
+![AIDD工作台 overview](docs/screenshots/overview.png)
 
-| 页面 | 功能 |
+## Features
+
+- **Generate drug molecules** — pick a MolGPT `.pt` checkpoint (`moses2` / `guacamol2` vocabularies auto-detected), sample *N* valid molecules (RDKit parse + 3D embedding + MMFF94 optimisation), write PDB files and a CSV; result table shows MW / drug-likeness with full-property tooltips.
+- **Single-ligand docking** — automatic receptor preparation (remove water / heteroatoms, add hydrogens, charges, atom types), automatic pocket box (co-crystal ligand or geometry cleft search), AutoDock Vina docking, PLIP interaction analysis, interactive 3D view (3Dmol) + four-view local close-ups, HD figures, Excel results with a ligand-properties sheet.
+- **One-click complex export** — `<stem>_complex.pdb` (receptor ATOM + ligand HETATM/LIG + CONECT), `<stem>_ligand_pose.sdf` (meeko bond-order restoration) and `<stem>_contacts.csv` (PLIP contact list).
+- **Batch docking** — one protein × many ligands or one ligand × many proteins; summary Excel with MW / cLogP / TPSA / QED / drug-likeness columns and a summary bar chart; sorting is disabled while a batch is running.
+- **Molecular dynamics** — OpenMM all-atom MD: protein + OpenFF Sage ligand in TIP3P water with 0.15 M NaCl; minimisation → NVT → NPT → production. Duration presets `1 / 2 / 5 / 10 / 20 / 50 / 100 / 200 / 500 / 1000 ns` plus free input `0.1–10000 ns`; frame interval scales automatically (`max(10 ps, duration ns)`) so every run stores at most ~1000 frames; long runs ask for confirmation. Trajectory analysis: backbone / ligand RMSD, per-residue Cα RMSF, protein–ligand H-bonds, contact residues, Rg, COM distance, with four plots and an Excel report.
+- **Drug-likeness panel** — RDKit descriptors across generate / single docking / batch docking tables and exports.
+- **Table tools** — click-to-sort headers (numeric aware, empty values sink, toggleable), Ctrl+C / right-click copy (selection / current row / all as TSV), right-click CSV export.
+- **Friendly errors & memory** — error dialogs show a one-line Chinese summary + suggestion + expandable raw detail (logs keep the original); window rectangle and last-used folders are remembered.
+- **Dual skin** — dark navy (default) and light theme via the `🎨 换肤` menu, including the embedded 3D viewer.
+- **Offline, no install** — no admin rights, no Conda / Python needed on the target machine, no network access or telemetry.
+
+## Screenshots
+
+| Generate molecules | Single-ligand docking |
 |---|---|
-| 🧬 生成药物分子模型 | MolGPT `.pt` 权重生成分子 → RDKit 3D 嵌入 → 写出 PDB；结果表含 MW / 类药性列，支持 CSV 导出 |
-| 🔬 单分子对接 | 受体自动准备（去水/去杂/加氢/电荷/原子类型）→ 自动定位口袋 → Vina 对接 → PLIP 相互作用 → 3D 交互视图 + PyMOL 渲染出图；新增 MW / 类药性列、Excel「配体性质」表、「📤 导出复合物与接触清单」（`_complex.pdb` / `_ligand_pose.sdf` / `_contacts.csv`） |
-| 📦 批量对接 | 单蛋白×多配体 或 单配体×多蛋白；总表新增 MW / cLogP / TPSA / QED / 类药性列；汇总 Excel、汇总柱状图 |
-| ⚛ 分子动力学 | OpenMM 全原子 MD：OpenFF Sage 配体 + AMBER ff14SB 蛋白 + TIP3P 水 + 0.15 M NaCl；最小化 → NVT/NPT 平衡 → 生产；模拟时长 `1/2/5/10/20/50/100/200/500/1000 ns` 并支持手输任意 `0.1–10000 ns`，存帧间隔按时长自动分档（总帧数 ≤1000）；轨迹分析（RMSD / RMSF / 氢键 / 接触残基 / Rg 等）、4 张图、`md_results.xlsx` |
+| ![generate](docs/screenshots/generate.png) | ![docking](docs/screenshots/docking.png) |
 
-通用特性：
-- 类药性 / 理化性质：MW、cLogP、TPSA、HBD/HBA、可旋转键、芳香环、QED、Lipinski 违规数 / 是否通过、分子式（RDKit 描述符）。
-- 表格体验：点表头排序（数值感知、空值置底、可取消）、Ctrl+C / 右键复制（所选 / 整行 / 全部 TSV）、右键导出 CSV。
-- 错误信息友好化：中文一句话摘要 + 建议 + 可展开原始详情，日志保留原文。
-- 界面记忆：窗口大小 / 位置、上次浏览目录。
-- 🎨 换肤：深海军蓝 / 洁白浅色双皮肤；顶部白色标题栏 + 左侧边栏导航 + 卡片式布局。
-- 单分子对接页「🧪 发送到分子动力学」一键衔接。
+| Batch docking | Molecular dynamics |
+|---|---|
+| ![batch](docs/screenshots/batch.png) | ![md](docs/screenshots/md.png) |
 
----
+**Dark navy (default) vs light skin**
 
-## 二、目录结构
+![dark and light skins](docs/screenshots/skins.png)
+
+**Trajectory analysis from a real test run (50 ps production, 1T8I + ligand)**
+
+![md analysis](docs/screenshots/md_analysis.png)
+
+## Repository layout
 
 ```
-GitHub版本/
-├── README.md                  # 本文件
-├── 使用说明.md                # 详细使用说明（安装、页面操作、常见问题）
-├── 推送与发布.md              # 首次推送私有仓库 & 上传 Release 的步骤
-├── 打包说明.md                # 从源码重新打包 exe 的说明
-├── LICENSE                    # 版权与第三方许可证说明
-├── SHA256SUMS.txt             # exe 校验值（含 payload 三个环境包的原校验值）
-├── 一键安装.bat               # 有环境包时的一键安装入口
-├── 启动_兼容模式.bat          # 软件 OpenGL 兼容模式启动（老显卡 / 远程桌面）
-├── 校验附件.bat               # 双击校验 exe（及可选环境包）哈希是否完整
-├── AIDD_CADD_Workbench.exe    # 瘦身主程序（.gitignore 忽略，不入库；Release 附件）
+AIDD-CADD-Workbench/
+├── README.md                  this file
+├── 使用说明.md                full Chinese user manual
+├── 打包说明.md                build / slim rules / verification notes
+├── 推送与发布.md              git push & GitHub Release procedure
+├── LICENSE                    copyright + third-party licences
+├── CONTRIBUTORS.md
+├── SHA256SUMS.txt             exe checksum (old env-zip checksums kept for reference)
+├── 一键安装.bat               one-click installer entry (needs payload\*.zip env zips)
+├── 启动_兼容模式.bat          software-OpenGL compatibility launcher
+├── 校验附件.bat               checks the exe (and optional env zips) against SHA256SUMS.txt
+├── AIDD_CADD_Workbench.exe    slimmed single-file exe (267.5 MB, git-ignored; Release asset)
+├── docs/
+│   └── screenshots/           UI captures + analytics composite used by this README
 ├── payload/
-│   └── install.ps1            # 安装脚本（复制 exe、解压环境、80 项自检、建快捷方式）
+│   └── install.ps1            installer: copy exe, unpack envs, run 80-item selftest, make shortcut
 ├── scripts/
-│   ├── build_exe.ps1          # 从源码重新打包（等价第 39 轮打包配方）
-│   └── check_assets.ps1       # 校验附件哈希（由 校验附件.bat 调用）
-└── desktop_app/               # 源码（不含 _vendor、data 测试残留、config.json）
-    ├── main.py / app_config.py / theme.py / ...
-    ├── widgets/               # 四个页面面板 + 导航壳
-    ├── web/                   # 3Dmol 交互视图（viewer.html + 3Dmol-min.js）
-    ├── data/gen/              # MolGPT 生成 worker（词表）
-    ├── data/md/               # 分子动力学 worker（OpenMM）
-    ├── tests/
-    └── build.spec             # PyInstaller 配置（含瘦身规则）
+│   ├── build_exe.ps1          rebuild the exe from source (PyInstaller, slim rules in build.spec)
+│   └── check_assets.ps1       checksum verification used by 校验附件.bat
+└── desktop_app/               source code (no _vendor, no test data, no config.json)
+    ├── main.py                entry: 4-tab window, title bar, help, --selftest (80 checks)
+    ├── app_config.py          version, paths, config memory
+    ├── docking_bridge.py      receptor/ligand prep, Vina, PLIP, complex/SDF/CSV export, Excel
+    ├── batch_bridge.py        batch scan / summary workbook / bar chart
+    ├── figure_bridge.py       PyMOL rendering, four-view figures, HD export
+    ├── gen_bridge.py          MolGPT generation worker bridge
+    ├── md_bridge.py           MD settings, frame-interval scaling, Excel report
+    ├── ligand_props.py        RDKit descriptors + Lipinski + QED
+    ├── molecule_viewer.py     3Dmol interactive view (QWebEngineView)
+    ├── theme.py               navy / light palettes and styled fragments
+    ├── ui_tables.py           TableTools: sorting, copy, CSV export
+    ├── ui_errors.py           friendly error mapping
+    ├── widgets/               gen / docking / batch / md panels + nav shell
+    ├── web/                   viewer.html + 3Dmol-min.js
+    ├── data/gen/              gen_worker.py, molgpt_model.py, vocabularies
+    ├── data/md/               md_worker.py (OpenMM, runs in envs\md_env)
+    ├── tests/                 viewer zoom regression test
+    └── build.spec             PyInstaller spec (includes conservative slim rules)
 ```
 
-> `.gitignore` 已忽略：`*.exe`、`payload/*.zip`、`desktop_app/_vendor/`、
-> `desktop_app/data/{work,models,PDB,flame}/`、`desktop_app/config.json`、`dist/`、`build/`、`__pycache__/` 等。
+## Quick start
 
----
+**Target OS:** Windows 10 (1803+) / Windows 11, 64-bit. No admin rights required.
 
-## 三、快速开始
+### Option A — existing setup (recommended)
 
-### 方式 A：本机已有环境（推荐，最快）
+If this PC already has the runtime environments under `%LOCALAPPDATA%\AIDD_CADD\envs\` (or you keep the old portable package):
 
-本机原来装过 AIDD工作台（`%LOCALAPPDATA%\AIDD_CADD\envs\` 已存在），或手头有旧便携包：
+1. Download `AIDD_CADD_Workbench.exe` (267.5 MB) from the **Releases** page.
+2. Run it directly, or overwrite `%LOCALAPPDATA%\AIDD_CADD\AIDD_CADD_Workbench.exe` / the portable-package exe — all four pages work as before.
 
-1. 从 GitHub **Releases** 页面下载 `AIDD_CADD_Workbench.exe`；
-2. 直接双击运行；或覆盖 `%LOCALAPPDATA%\AIDD_CADD\AIDD_CADD_Workbench.exe` / 便携包根目录同名 exe 即可使用全部功能。
+### Option B — fresh PC
 
-### 方式 B：全新电脑（环境包不随仓库分发，需自行准备）
+The three runtime environments (~2.7 GB) are **not** in this repository or the GitHub Release — they only exist in the original portable package's `payload\` (`aidd_cadd_env.zip`, `pymol_render_env.zip`, `md_env.zip`):
 
-运行环境共 3 个（约 2.7 GB，原便携包 `payload\` 中）：
-`aidd_cadd_env.zip`（受体准备 / 生成，meeko + torch）、`pymol_render_env.zip`（PyMOL 出图渲染）、`md_env.zip`（OpenMM 分子动力学）。
+- **Manual:** place the three folders under `%LOCALAPPDATA%\AIDD_CADD\envs\` as `aidd_cadd`, `pymol_render`, `md_env`, and put `AIDD_CADD_Workbench.exe` next to them;
+- **Or one-click:** copy the three zips into `payload\`, keep `AIDD_CADD_Workbench.exe` in the repo root and double-click `一键安装.bat` — it unpacks to `%LOCALAPPDATA%\AIDD_CADD`, runs the 80-item selftest and creates the desktop shortcut `AIDD工作台`.
 
-1. **手动放置环境**：将三个环境目录放到 `%LOCALAPPDATA%\AIDD_CADD\envs\`，目录名分别为
-   `aidd_cadd`、`pymol_render`、`md_env`，并把 `AIDD_CADD_Workbench.exe`、`使用说明.md`、`启动_兼容模式.bat` 放到 `%LOCALAPPDATA%\AIDD_CADD\`；
-2. **或使用一键安装**：把三个环境 zip 放入 `payload\`，且 `AIDD_CADD_Workbench.exe` 位于仓库根目录，然后双击 `一键安装.bat`——
-   自动解压到 `%LOCALAPPDATA%\AIDD_CADD`、运行 80 项自检、创建桌面快捷方式「AIDD工作台」。
-3. 校验：双击 `校验附件.bat` 核对 exe 哈希与附件情况；或运行 `AIDD_CADD_Workbench.exe --selftest`，
-   报告写入 `%APPDATA%\AIDD_CADD_Workbench\selftest.txt`，末行应为 `EXE SELFTEST OK` 且无 `[FAIL]`。
+What each environment is for:
 
-> 用户配置与输出：`%APPDATA%\AIDD_CADD_Workbench\`（`config.json`、`outputs\`、`selftest.txt`）；
-> 安装/工作目录：`%LOCALAPPDATA%\AIDD_CADD\`（含 `envs\`）。不需要管理员权限、不需要联网、不需要安装 Python/Conda。
+| Environment | Used by |
+|---|---|
+| `envs\aidd_cadd` | molecule generation (torch), receptor preparation (meeko), ligand descriptors |
+| `envs\pymol_render` | PyMOL HD rendering of docking poses |
+| `envs\md_env` | molecular dynamics (OpenMM, OpenFF, AmberTools, PDBFixer, MDTraj) |
 
----
+### Verify the download
 
-## 四、克隆仓库（私密）
+- Double-click `校验附件.bat` (compares the exe against `SHA256SUMS.txt`; the three env zips are optional and reported as absent by design), or
+- Run `AIDD_CADD_Workbench.exe --selftest` → report in `%APPDATA%\AIDD_CADD_Workbench\selftest.txt`, expected **80 `[PASS]`, 0 `[FAIL]`, last line `EXE SELFTEST OK`**.
 
-```powershell
-# 需要已登录有权限的 GitHub 账号（首次会弹出登录或要求 Personal Access Token）
-git clone https://github.com/<你的GitHub用户名>/AIDD-CADD-Workbench.git
-```
+### Build from source
 
-首次把本目录推到 GitHub 见 [`推送与发布.md`](推送与发布.md)。
-
----
-
-## 五、exe 瘦身说明
-
-| | 瘦身前 | 瘦身后 |
-|---|---|---|
-| 文件 | `AIDD_CADD_Workbench.exe`（v0.12.0 原版） | `AIDD_CADD_Workbench.exe`（GitHub 发布版） |
-| 大小 | 382,073,214 B（364.4 MB） | **280,450,458 B（267.5 MB）** |
-| 变化 | — | **-101,622,756 B（约 -26.6%）** |
-| SHA-256 | `9e927fcd4e3d135a308ede26bc8e1fd290618bbc5a9148e86b1716cee9a57d86` | `f241fc3b99bd47a8eecc1a15bbd6e638b35f9af690242c7166971359bd28ebb4` |
-
-瘦身手段（功能完全不变，80 项自检全过）：
-1. **MKL 精简**：conda 的 NumPy 依赖的 MKL 被 PyInstaller 整包收集 24 个 DLL（压缩后 147 MB），实际运行时只需要
-   `mkl_rt / mkl_core / mkl_intel_thread / mkl_avx2 / mkl_def` 与 `libcblas / liblapack / libblas / libiomp5md`；
-   剔除 18 个不会加载的内核/工具库（avx512、mc3、tbb、sequential、vml_*、scalapack、blacs、cdft）。
-   已在环境中以“仅保留该子集”的方式实测 `det / svd / eig / fft / matmul` 全部正常。
-2. **Qt / WebEngine 翻译**：仅保留 `zh_CN/zh_TW` 翻译与 `zh-CN / zh-TW / en-US` 三个 WebEngine 语言包。
-3. **WebEngine DevTools 资源包**：`qtwebengine_devtools_resources.pak`（9.3 MB）不参与界面运行，剔除。
-
-保留项：`opengl32sw.dll`（`启动_兼容模式.bat` 软件渲染）、WebEngine 3D 交互视图（3Dmol）、全部功能模块。
-
----
-
-## 六、从源码重新打包
-
-需要：Windows 10/11 x64 + `envs\aidd_cadd`（Python 3.11 + PyInstaller）+ `desktop_app\_vendor`（PySide6 6.8.1 + `bin\vina.exe`，不随仓库分发）。
-详见 [`打包说明.md`](打包说明.md)，命令：
+Requires Windows x64, the `envs\aidd_cadd` build environment (Python 3.11 + PyInstaller) and `desktop_app\_vendor\` (PySide6 6.8.1 runtime + `bin\vina.exe`, ~474 MB, not in git):
 
 ```powershell
 scripts\build_exe.ps1
 ```
 
-产物：`desktop_app\dist\AIDD_CADD_Workbench.exe`；打包后按「快速开始」步骤验证 `--selftest` 80/80。
+Output: `desktop_app\dist\AIDD_CADD_Workbench.exe`; verify with `--selftest` (see [`打包说明.md`](打包说明.md)).
 
----
+## Slim release build
 
-## 七、版本要点
+| | Original v0.12.0 | Slim release (this repo) |
+|---|---|---|
+| exe size | 382,073,214 B (364.4 MB) | **280,450,458 B (267.5 MB)** |
+| change | — | **−101,622,756 B (−26.6 %)** |
+| SHA-256 | `9e927fcd…9a57d86` | `f241fc3b99bd47a8eecc1a15bbd6e638b35f9af690242c7166971359bd28ebb4` |
 
-- **v0.12.0**（2026-12-23 功能 + 2026-12-27 瘦身发布版）：分子动力学模拟时长扩展（10 档预设 + 任意输入 `0.1–10000 ns`、存帧间隔自动分档、>10 ns 确认提示）。
-- v0.11.2：显示名统一为「AIDD工作台」（桌面快捷方式 / 标题栏 / 帮助 / 安装器）。
-- v0.11.1：对接页「出图颜色」4 个按钮按底色自动选黑/白字。
-- v0.11.0：类药性/理化性质面板（贯穿生成 / 单分子 / 批量对接表与导出）；对接复合物一键导出；结果表排序 / 复制 / 导出 CSV；错误弹窗中文友好化；窗口与目录记忆。
-- v0.10.0：换肤（深海军蓝 / 洁白浅色）。
-- v0.9.0：分子动力学页（OpenMM 全原子 MD）。
-- 更早：分子生成、单分子对接、批量对接、PLIP 修复、高清出图等。
+The slim build keeps every feature and passes all 80 selftest checks. What was removed:
 
-详细使用见 [`使用说明.md`](使用说明.md)。
+1. **MKL variants numpy never loads on x64 Windows** — conda NumPy pulls 24 MKL DLLs (~147 MB compressed); only `mkl_rt / mkl_core / mkl_intel_thread / mkl_avx2 / mkl_def` plus `libcblas / liblapack / libblas / libiomp5md` are kept (verified in the environment with only that subset: `det / svd / eig / fft / matmul` all pass).
+2. **Unused Qt / WebEngine translations** — only `zh_CN / zh_TW` `.qm` files and the `zh-CN / zh-TW / en-US` locale paks are kept.
+3. **WebEngine DevTools resources** — `qtwebengine_devtools_resources.pak` (9.3 MB compressed) is not used by the UI.
 
----
+Kept on purpose: `opengl32sw.dll` (software OpenGL for `启动_兼容模式.bat`) and the full WebEngine 3D viewer.
 
-## 八、License
+## Data & paths
 
-私密项目，保留所有权利；第三方组件遵循各自开源许可证（PLIP / OpenBabel 为 GPL-2.0，对外分发需履行 GPL 义务），详见 [`LICENSE`](LICENSE)。
+| Path | Content |
+|---|---|
+| `%LOCALAPPDATA%\AIDD_CADD\` | installation (`AIDD_CADD_Workbench.exe`, `envs\`, `使用说明.md`) |
+| `%APPDATA%\AIDD_CADD_Workbench\config.json` | user settings (skin, last folders, window rect, MD/generation settings) |
+| `%APPDATA%\AIDD_CADD_Workbench\outputs\` | default output folder |
+| `%APPDATA%\AIDD_CADD_Workbench\selftest.txt` | last selftest report |
+
+## Documentation
+
+- **[使用说明.md](使用说明.md)** — full Chinese manual: installation, every page step-by-step, parameters, FAQ, verification log.
+- **[打包说明.md](打包说明.md)** — rebuild recipe, slim rules and post-build verification.
+- **[推送与发布.md](推送与发布.md)** — how this private repo / Release is pushed and updated.
+
+## Contributors
+
+- **HuiyongWang789** — author & maintainer. See [CONTRIBUTORS.md](CONTRIBUTORS.md).
+
+## Third-party
+
+PySide6 / Qt 6.8.1 (LGPL-3.0), RDKit (BSD-3-Clause), PyMOL (BSD-like, open-source build), PLIP (GPL-2.0-only), OpenBabel (GPL-2.0), Meeko (Apache-2.0), AutoDock Vina (Apache-2.0), OpenMM (MIT), OpenFF Toolkit / Sage (MIT / CC-BY-4.0), AmberTools ff14SB (AmberTools licence), PDBFixer (MIT), MDTraj (LGPL-2.1), NumPy / SciPy (BSD), Intel MKL (Intel Simplified Software License), 3Dmol.js (BSD-3-Clause), MolGPT weights & tokenizer (as provided by the original project).
+
+For internal research use; redistributing the packaged exe must comply with the GPL-2.0 obligations of PLIP / OpenBabel and the other third-party licences.
+
+## License
+
+Private project — all rights reserved (see [LICENSE](LICENSE)).
